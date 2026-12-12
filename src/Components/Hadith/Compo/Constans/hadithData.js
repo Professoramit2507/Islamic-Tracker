@@ -1,4 +1,5 @@
-export const API = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1";
+ export const API = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1";
+//export const API = "https://hadithapi.com/api/{bookSlug}/chapters?apiKey={API_KEY}";
 
 export const COLLECTIONS = [
   {

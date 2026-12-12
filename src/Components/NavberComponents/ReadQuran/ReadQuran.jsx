@@ -1,5 +1,14 @@
-import React, { useState, useEffect } from "react";
-import { Search, BookOpen, Sparkles, ArrowLeft, Loader2 } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Search,
+  Sparkles,
+  ArrowLeft,
+  Loader2,
+  Volume2,
+  Pause,
+  Square,
+  Play,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router";
 
@@ -10,6 +19,95 @@ const ReadQuran = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingSurahs, setLoadingSurahs] = useState(true);
+
+  const audioRef = useRef(null);
+  const [playingType, setPlayingType] = useState(null); // "surah" | "ayah" | null
+  const [playingAyahNumber, setPlayingAyahNumber] = useState(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioError, setAudioError] = useState("");
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.onplaying = null;
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.removeAttribute("src");
+    }
+    setPlayingType(null);
+    setPlayingAyahNumber(null);
+    setAudioLoading(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.onplaying = null;
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.pause();
+        audioRef.current.removeAttribute("src");
+      }
+    };
+  }, []);
+
+  const playAudio = async (src, type, ayahNumber = null) => {
+    const isSameSurah = type === "surah" && playingType === "surah";
+    const isSameAyah =
+      type === "ayah" &&
+      playingType === "ayah" &&
+      playingAyahNumber === ayahNumber;
+
+    if (isSameSurah || isSameAyah) {
+      stopAudio();
+      return;
+    }
+
+    stopAudio();
+    setAudioError("");
+    setAudioLoading(true);
+    setPlayingType(type);
+    setPlayingAyahNumber(ayahNumber);
+
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+    }
+
+    const audio = audioRef.current;
+    audio.src = src;
+
+    audio.onplaying = () => {
+      setAudioLoading(false);
+    };
+
+    audio.onended = () => {
+      stopAudio();
+    };
+
+    audio.onerror = () => {
+      stopAudio();
+      setAudioError("অডিও লোড করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।");
+    };
+
+    try {
+      await audio.play();
+    } catch (err) {
+      console.error("Audio playback failed:", err);
+      stopAudio();
+      setAudioError("অডিও চালু করা যায়নি।");
+    }
+  };
+
+  const handleToggleSurahAudio = () => {
+    if (!selectedSurah) return;
+    const surahAudioUrl = `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${selectedSurah.number}.mp3`;
+    playAudio(surahAudioUrl, "surah");
+  };
+
+  const handleToggleAyahAudio = (ayah) => {
+    const ayahAudioUrl = `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayah.globalNumber}.mp3`;
+    playAudio(ayahAudioUrl, "ayah", ayah.number);
+  };
 
   // ১. এপিআই থেকে ১১৪টি সূরার লিস্ট নিয়ে আসা
   useEffect(() => {
@@ -27,6 +125,8 @@ const ReadQuran = () => {
 
   // ২. নির্দিষ্ট সূরার আয়াতসমূহ লোড করা (আরবি এবং বাংলা অনুবাদ একসাথে)
   const handleSurahClick = async (surahNumber) => {
+    stopAudio();
+    setAudioError("");
     setLoading(true);
     try {
       // আরবি টেক্সট এবং বাংলা অনুবাদের জন্য দুটি আলাদা এপিআই কল একসাথে করা হচ্ছে
@@ -42,6 +142,7 @@ const ReadQuran = () => {
         // আরবি এবং বাংলা আয়াত কম্বাইন করা
         const combinedAyahs = arabicData.data.ayahs.map((ayah, index) => ({
           number: ayah.numberInSurah,
+          globalNumber: ayah.number,
           arabic: ayah.text,
           bangla: banglaData.data.ayahs[index].text,
         }));
@@ -159,30 +260,66 @@ const ReadQuran = () => {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-6"
           >
-            {/* ব্যাক বাটন ও সূরার নাম */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            {/* ব্যাক বাটন, সূরা অডিও বাটন ও সূরার নাম */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <button
                 onClick={() => {
+                  stopAudio();
+                  setAudioError("");
                   setSelectedSurah(null);
                   setAyahs([]);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-purple-900 transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-purple-900 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" /> ফিরে যান
               </button>
 
-              <div className="text-right">
-                <h3 className="text-base font-black text-purple-950 font-serif">
-                  {selectedSurah.englishName} ({selectedSurah.name})
-                </h3>
-                <p className="text-[11px] text-slate-400 font-medium">
-                  {selectedSurah.englishNameTranslation} •{" "}
-                  {selectedSurah.revelationType === "Meccan"
-                    ? "মাক্কী"
-                    : "মাদানী"}
-                </p>
+              <div className="flex items-center gap-3 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleToggleSurahAudio}
+                  disabled={loading}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                    playingType === "surah"
+                      ? "bg-purple-900 text-white hover:bg-purple-800"
+                      : "bg-purple-50 text-purple-900 border border-purple-200 hover:bg-purple-100"
+                  }`}
+                >
+                  {playingType === "surah" && audioLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : playingType === "surah" ? (
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    {playingType === "surah"
+                      ? audioLoading
+                        ? "লোড হচ্ছে..."
+                        : "সূরা থামান"
+                      : "সূরা শুনুন"}
+                  </span>
+                </button>
+
+                <div className="text-right">
+                  <h3 className="text-base font-black text-purple-950 font-serif">
+                    {selectedSurah.englishName} ({selectedSurah.name})
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    {selectedSurah.englishNameTranslation} •{" "}
+                    {selectedSurah.revelationType === "Meccan"
+                      ? "মাক্কী"
+                      : "মাদানী"}
+                  </p>
+                </div>
               </div>
             </div>
+
+            {audioError && (
+              <div className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                {audioError}
+              </div>
+            )}
 
             {loading ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-2">
@@ -202,42 +339,81 @@ const ReadQuran = () => {
                 )}
 
                 {/* আয়াত লিস্ট */}
-                {ayahs.map((ayah) => (
-                  <div
-                    key={ayah.number}
-                    className="p-4 rounded-xl border border-slate-50 hover:border-purple-100/70 hover:bg-slate-50/30 transition-all space-y-3"
-                  >
-                    {/* আয়াত নম্বর এবং মূল আরবি টেক্সট */}
-                    <div className="flex flex-row-reverse items-start gap-4 justify-between">
-                      <div className="w-6 h-6 rounded-full bg-purple-50 text-purple-900 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 border border-purple-100 mt-1">
-                        {ayah.number}
-                      </div>
-                      <p className="text-right text-xl font-serif font-bold text-slate-800 leading-relaxed tracking-wide select-none">
-                        {/* যদি প্রথম আয়াত হয় এবং সূরা ফাতিহা বাদে অন্য সূরা হয়, তবে শুরুর বিসমিল্লাহ টেক্সটটুকু ট্রিম বা বাদ দেওয়া হয়েছে যাতে ডাবল না দেখায় */}
-                        {selectedSurah.number !== 1 &&
-                        selectedSurah.number !== 9 &&
-                        ayah.number === 1
-                          ? ayah.arabic
-                              .replace(
-                                "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                                "",
-                              )
-                              .trim()
-                          : ayah.arabic}
-                      </p>
-                    </div>
+                {ayahs.map((ayah) => {
+                  const isAyahPlaying =
+                    playingType === "ayah" &&
+                    playingAyahNumber === ayah.number;
 
-                    {/* বাংলা অনুবাদ */}
-                    <div className="pt-2 border-t border-dashed border-slate-100">
-                      <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                        <span className="text-purple-900/60 font-bold mr-1">
-                          [{ayah.number}]
-                        </span>{" "}
-                        {ayah.bangla}
-                      </p>
+                  return (
+                    <div
+                      key={ayah.number}
+                      className={`p-4 rounded-xl border transition-all space-y-3 ${
+                        isAyahPlaying
+                          ? "border-purple-300 bg-purple-50/40"
+                          : "border-slate-50 hover:border-purple-100/70 hover:bg-slate-50/30"
+                      }`}
+                    >
+                      {/* আয়াত নম্বর এবং মূল আরবি টেক্সট */}
+                      <div className="flex flex-row-reverse items-start gap-4 justify-between">
+                        <div className="flex flex-col items-center gap-1.5 shrink-0 mt-1">
+                          <div className="w-6 h-6 rounded-full bg-purple-50 text-purple-900 font-mono text-[10px] font-bold flex items-center justify-center border border-purple-100">
+                            {ayah.number}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAyahAudio(ayah)}
+                            title={
+                              isAyahPlaying
+                                ? "আয়াত থামান"
+                                : "আয়াত শুনুন"
+                            }
+                            aria-label={
+                              isAyahPlaying
+                                ? "আয়াত থামান"
+                                : "আয়াত শুনুন"
+                            }
+                            className={`w-6 h-6 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+                              isAyahPlaying
+                                ? "bg-purple-900 text-white border-purple-900"
+                                : "bg-white text-purple-800 border-purple-200 hover:bg-purple-100"
+                            }`}
+                          >
+                            {isAyahPlaying && audioLoading ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : isAyahPlaying ? (
+                              <Pause className="w-3 h-3" />
+                            ) : (
+                              <Play className="w-3 h-3 ml-0.5" />
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-right text-xl font-serif font-bold text-slate-800 leading-relaxed tracking-wide select-none">
+                          {/* যদি প্রথম আয়াত হয় এবং সূরা ফাতিহা বাদে অন্য সূরা হয়, তবে শুরুর বিসমিল্লাহ টেক্সটটুকু ট্রিম বা বাদ দেওয়া হয়েছে যাতে ডাবল না দেখায় */}
+                          {selectedSurah.number !== 1 &&
+                          selectedSurah.number !== 9 &&
+                          ayah.number === 1
+                            ? ayah.arabic
+                                .replace(
+                                  "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                  "",
+                                )
+                                .trim()
+                            : ayah.arabic}
+                        </p>
+                      </div>
+
+                      {/* বাংলা অনুবাদ */}
+                      <div className="pt-2 border-t border-dashed border-slate-100">
+                        <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                          <span className="text-purple-900/60 font-bold mr-1">
+                            [{ayah.number}]
+                          </span>{" "}
+                          {ayah.bangla}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </motion.div>
