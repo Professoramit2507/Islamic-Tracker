@@ -6,11 +6,36 @@ import {
   Loader2,
   Volume2,
   Pause,
-  Square,
   Play,
+  RotateCcw,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router";
+
+const SURAH_PROGRESS_KEY = "quran_surah_audio_progress";
+
+const getStoredSurahProgress = () => {
+  try {
+    const raw = localStorage.getItem(SURAH_PROGRESS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveSurahProgress = (surahNumber, time) => {
+  try {
+    const progress = getStoredSurahProgress();
+    if (time > 0) {
+      progress[surahNumber] = time;
+    } else {
+      delete progress[surahNumber];
+    }
+    localStorage.setItem(SURAH_PROGRESS_KEY, JSON.stringify(progress));
+  } catch {
+    // ignore storage errors
+  }
+};
 
 const ReadQuran = () => {
   const [surahs, setSurahs] = useState([]);
@@ -21,20 +46,42 @@ const ReadQuran = () => {
   const [loadingSurahs, setLoadingSurahs] = useState(true);
 
   const audioRef = useRef(null);
+  const activeSurahNumberRef = useRef(null);
   const [playingType, setPlayingType] = useState(null); // "surah" | "ayah" | null
+  const [isPaused, setIsPaused] = useState(false);
   const [playingAyahNumber, setPlayingAyahNumber] = useState(null);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState("");
+  const [surahSavedTime, setSurahSavedTime] = useState(0);
 
-  const stopAudio = () => {
+  const persistCurrentSurahTime = () => {
+    if (
+      audioRef.current &&
+      activeSurahNumberRef.current &&
+      audioRef.current.currentTime > 0
+    ) {
+      const time = audioRef.current.currentTime;
+      saveSurahProgress(activeSurahNumberRef.current, time);
+      setSurahSavedTime(time);
+    }
+  };
+
+  const stopAudio = (preserveSurahProgress = true) => {
     if (audioRef.current) {
+      if (preserveSurahProgress && playingType === "surah") {
+        persistCurrentSurahTime();
+      }
       audioRef.current.onplaying = null;
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
+      audioRef.current.ontimeupdate = null;
+      audioRef.current.onloadedmetadata = null;
       audioRef.current.pause();
       audioRef.current.removeAttribute("src");
     }
+    activeSurahNumberRef.current = null;
     setPlayingType(null);
+    setIsPaused(false);
     setPlayingAyahNumber(null);
     setAudioLoading(false);
   };
@@ -42,50 +89,106 @@ const ReadQuran = () => {
   useEffect(() => {
     return () => {
       if (audioRef.current) {
+        if (
+          activeSurahNumberRef.current &&
+          audioRef.current.currentTime > 0
+        ) {
+          saveSurahProgress(
+            activeSurahNumberRef.current,
+            audioRef.current.currentTime,
+          );
+        }
         audioRef.current.onplaying = null;
         audioRef.current.onended = null;
         audioRef.current.onerror = null;
+        audioRef.current.ontimeupdate = null;
+        audioRef.current.onloadedmetadata = null;
         audioRef.current.pause();
         audioRef.current.removeAttribute("src");
       }
     };
   }, []);
 
-  const playAudio = async (src, type, ayahNumber = null) => {
-    const isSameSurah = type === "surah" && playingType === "surah";
-    const isSameAyah =
-      type === "ayah" &&
-      playingType === "ayah" &&
-      playingAyahNumber === ayahNumber;
+  const handleToggleSurahAudio = async () => {
+    if (!selectedSurah) return;
+    const surahNumber = selectedSurah.number;
+    const surahAudioUrl = `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${surahNumber}.mp3`;
 
-    if (isSameSurah || isSameAyah) {
-      stopAudio();
+    // যদি এই সূরাটি বর্তমানে প্লে হচ্ছে -> পজ করে পজিশন সেভ করা হবে
+    if (playingType === "surah" && !isPaused && audioRef.current) {
+      audioRef.current.pause();
+      persistCurrentSurahTime();
+      setIsPaused(true);
+      setAudioLoading(false);
       return;
     }
 
-    stopAudio();
+    // যদি এই সূরাটি পজ করা অবস্থায় থাকে এবং অডিও সোর্স লোড করাই থাকে -> ওখান থেকেই রিজিউম হবে
+    if (
+      playingType === "surah" &&
+      isPaused &&
+      audioRef.current &&
+      audioRef.current.src === surahAudioUrl
+    ) {
+      setAudioError("");
+      setIsPaused(false);
+      try {
+        await audioRef.current.play();
+      } catch (err) {
+        console.error("Audio resume failed:", err);
+        setIsPaused(true);
+        setAudioError("অডিও চালু করা যায়নি।");
+      }
+      return;
+    }
+
+    // নতুন করে লোড করা (অথবা আগের সেভ করা পজিশন থেকে শুরু করা)
+    stopAudio(false);
     setAudioError("");
     setAudioLoading(true);
-    setPlayingType(type);
-    setPlayingAyahNumber(ayahNumber);
+    setPlayingType("surah");
+    setIsPaused(false);
+    activeSurahNumberRef.current = surahNumber;
 
     if (!audioRef.current) {
       audioRef.current = new Audio();
     }
 
     const audio = audioRef.current;
-    audio.src = src;
+    const storedProgress = getStoredSurahProgress();
+    const resumeTime = storedProgress[surahNumber] || 0;
+
+    audio.src = surahAudioUrl;
+
+    audio.onloadedmetadata = () => {
+      if (resumeTime > 0 && resumeTime < audio.duration) {
+        audio.currentTime = resumeTime;
+      }
+    };
+
+    let lastSavedAt = 0;
+    audio.ontimeupdate = () => {
+      const now = Date.now();
+      if (now - lastSavedAt > 2000 && audio.currentTime > 0) {
+        lastSavedAt = now;
+        saveSurahProgress(surahNumber, audio.currentTime);
+        setSurahSavedTime(audio.currentTime);
+      }
+    };
 
     audio.onplaying = () => {
       setAudioLoading(false);
+      setIsPaused(false);
     };
 
     audio.onended = () => {
-      stopAudio();
+      saveSurahProgress(surahNumber, 0);
+      setSurahSavedTime(0);
+      stopAudio(false);
     };
 
     audio.onerror = () => {
-      stopAudio();
+      stopAudio(false);
       setAudioError("অডিও লোড করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।");
     };
 
@@ -93,20 +196,64 @@ const ReadQuran = () => {
       await audio.play();
     } catch (err) {
       console.error("Audio playback failed:", err);
-      stopAudio();
+      stopAudio(false);
       setAudioError("অডিও চালু করা যায়নি।");
     }
   };
 
-  const handleToggleSurahAudio = () => {
+  const handleResetSurahAudio = () => {
     if (!selectedSurah) return;
-    const surahAudioUrl = `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${selectedSurah.number}.mp3`;
-    playAudio(surahAudioUrl, "surah");
+    if (playingType === "surah") {
+      stopAudio(false);
+    }
+    saveSurahProgress(selectedSurah.number, 0);
+    setSurahSavedTime(0);
   };
 
-  const handleToggleAyahAudio = (ayah) => {
+  const handleToggleAyahAudio = async (ayah) => {
     const ayahAudioUrl = `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${ayah.globalNumber}.mp3`;
-    playAudio(ayahAudioUrl, "ayah", ayah.number);
+    const isSameAyah =
+      playingType === "ayah" && playingAyahNumber === ayah.number;
+
+    if (isSameAyah) {
+      stopAudio(false);
+      return;
+    }
+
+    stopAudio(true);
+    setAudioError("");
+    setAudioLoading(true);
+    setPlayingType("ayah");
+    setIsPaused(false);
+    setPlayingAyahNumber(ayah.number);
+
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+    }
+
+    const audio = audioRef.current;
+    audio.src = ayahAudioUrl;
+
+    audio.onplaying = () => {
+      setAudioLoading(false);
+    };
+
+    audio.onended = () => {
+      stopAudio(false);
+    };
+
+    audio.onerror = () => {
+      stopAudio(false);
+      setAudioError("অডিও লোড করা যায়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।");
+    };
+
+    try {
+      await audio.play();
+    } catch (err) {
+      console.error("Audio playback failed:", err);
+      stopAudio(false);
+      setAudioError("অডিও চালু করা যায়নি।");
+    }
   };
 
   // ১. এপিআই থেকে ১১৪টি সূরার লিস্ট নিয়ে আসা
@@ -125,8 +272,10 @@ const ReadQuran = () => {
 
   // ২. নির্দিষ্ট সূরার আয়াতসমূহ লোড করা (আরবি এবং বাংলা অনুবাদ একসাথে)
   const handleSurahClick = async (surahNumber) => {
-    stopAudio();
+    stopAudio(true);
     setAudioError("");
+    const storedProgress = getStoredSurahProgress();
+    setSurahSavedTime(storedProgress[surahNumber] || 0);
     setLoading(true);
     try {
       // আরবি টেক্সট এবং বাংলা অনুবাদের জন্য দুটি আলাদা এপিআই কল একসাথে করা হচ্ছে
@@ -275,31 +424,51 @@ const ReadQuran = () => {
               </button>
 
               <div className="flex items-center gap-3 ml-auto">
-                <button
-                  type="button"
-                  onClick={handleToggleSurahAudio}
-                  disabled={loading}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs ${
-                    playingType === "surah"
-                      ? "bg-purple-900 text-white hover:bg-purple-800"
-                      : "bg-purple-50 text-purple-900 border border-purple-200 hover:bg-purple-100"
-                  }`}
-                >
-                  {playingType === "surah" && audioLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : playingType === "surah" ? (
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                  ) : (
-                    <Volume2 className="w-4 h-4" />
-                  )}
-                  <span>
-                    {playingType === "surah"
-                      ? audioLoading
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleSurahAudio}
+                    disabled={loading}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                      playingType === "surah" && !isPaused
+                        ? "bg-purple-900 text-white hover:bg-purple-800"
+                        : "bg-purple-50 text-purple-900 border border-purple-200 hover:bg-purple-100"
+                    }`}
+                  >
+                    {playingType === "surah" && audioLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : playingType === "surah" && !isPaused ? (
+                      <Pause className="w-4 h-4" />
+                    ) : (playingType === "surah" && isPaused) ||
+                      surahSavedTime > 0 ? (
+                      <Play className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
+                    <span>
+                      {playingType === "surah" && audioLoading
                         ? "লোড হচ্ছে..."
-                        : "সূরা থামান"
-                      : "সূরা শুনুন"}
-                  </span>
-                </button>
+                        : playingType === "surah" && !isPaused
+                          ? "বিরতি দিন"
+                          : (playingType === "surah" && isPaused) ||
+                              surahSavedTime > 0
+                            ? "চালিয়ে যান"
+                            : "সূরা শুনুন"}
+                    </span>
+                  </button>
+
+                  {(surahSavedTime > 0 || playingType === "surah") && (
+                    <button
+                      type="button"
+                      onClick={handleResetSurahAudio}
+                      title="শুরু থেকে শুনুন"
+                      aria-label="শুরু থেকে শুনুন"
+                      className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-purple-100 hover:text-purple-900 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 <div className="text-right">
                   <h3 className="text-base font-black text-purple-950 font-serif">
