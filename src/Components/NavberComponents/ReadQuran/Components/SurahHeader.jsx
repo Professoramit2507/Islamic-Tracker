@@ -1,15 +1,9 @@
-
 import React from "react";
 import { ArrowLeft } from "lucide-react";
 
 import SurahAudioControls from "../Components/SurahAudioControls";
 
-const SurahHeader = ({
-  surah,
-  audio,
-  onBack,
-  disabled,
-}) => {
+const SurahHeader = ({ surah, audio, onBack, disabled }) => {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
       <button
@@ -21,21 +15,12 @@ const SurahHeader = ({
       </button>
 
       <div className="flex items-center gap-3 ml-auto">
-        <SurahAudioControls
-          audio={audio}
-          disabled={disabled}
-        />
+        <SurahAudioControls audio={audio} disabled={disabled} />
 
         <div className="text-right">
-          <h3 className="text-base font-black text-purple-950 font-serif">
-            {surah.englishName} ({surah.name})
-          </h3>
-
-          <p className="text-[11px] text-slate-400 font-medium">
-            {surah.englishNameTranslation} •{" "}
-            {surah.revelationType === "Meccan"
-              ? "মাক্কী"
-              : "মাদানী"}
+          <p className="inline-flex items-center gap-2 text-sm font-bold text-green-800 bg-green-50 border border-green-200 px-4 py-2 rounded-full shadow-sm">
+            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+            {surah.revelationType === "Meccan" ? "মাক্কী" : "মাদানী"}
           </p>
         </div>
       </div>
