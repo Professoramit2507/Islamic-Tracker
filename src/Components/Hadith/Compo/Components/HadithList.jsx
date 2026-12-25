@@ -10,7 +10,10 @@ export const HadithList = ({
   search,
   setSearch,
   playingHadithId,
-  onSpeak,
+  audioLoading,
+  audioError,
+  onPlayAudio,
+  onPlayBangla,
   loading,
 }) => {
   return (
@@ -20,6 +23,12 @@ export const HadithList = ({
         <h2 className="text-[16px] font-bold font-serif mt-1">{selectedSection.title}</h2>
         <p className="text-[10px] text-blue-100 mt-1">এই অধ্যায়ের হাদিসসমূহ</p>
       </div>
+
+      {audioError && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-xs font-medium text-amber-800">
+          {audioError}
+        </div>
+      )}
 
       <div className="relative">
         <input
@@ -45,10 +54,13 @@ export const HadithList = ({
             key={hadithId}
             hadith={hadith}
             hadithId={hadithId}
-            isPlaying={playingHadithId === hadithId}
+            playingHadithId={playingHadithId}
+            audioLoading={audioLoading}
+            audioSlug={selectedCollection.audioSlug}
             collectionName={selectedCollection.bn}
             collectionEn={selectedCollection.en}
-            onSpeak={onSpeak}
+            onPlayAudio={onPlayAudio}
+            onPlayBangla={onPlayBangla}
           />
         );
       })}

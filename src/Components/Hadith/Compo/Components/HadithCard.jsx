@@ -5,17 +5,27 @@ import {
   Bookmark,
   BookOpen,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import { toBanglaNumber } from "../utils/helpers";
 
 export const HadithCard = ({
   hadith,
   hadithId,
-  isPlaying,
+  playingHadithId,
+  audioLoading,
+  audioSlug,
   collectionName,
   collectionEn,
-  onSpeak,
+  onPlayAudio,
+  onPlayBangla,
 }) => {
+  const arPlayId = `${hadithId}-ar`;
+  const bnPlayId = `${hadithId}-bn`;
+  const isPlayingAr = playingHadithId === arPlayId;
+  const isPlayingBn = playingHadithId === bnPlayId;
+  const isLoadingAr = isPlayingAr && audioLoading;
+  const isLoadingBn = isPlayingBn && audioLoading;
   return (
     <article className="group relative overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-[0_5px_25px_rgba(15,23,42,0.045)] transition-all duration-300 hover:border-blue-100 hover:shadow-[0_12px_35px_rgba(30,64,175,0.08)]">
 
@@ -45,44 +55,78 @@ export const HadithCard = ({
 
           </div>
 
-          {/* Listen Button */}
-          {hadith.bengali && (
-            <button
-              type="button"
-              onClick={() => onSpeak(hadith.bengali, hadithId)}
-              aria-label={
-                isPlaying
-                  ? "বাংলা পাঠ বন্ধ করুন"
-                  : "বাংলা অনুবাদ শুনুন"
-              }
-              title={
-                isPlaying
-                  ? "বাংলা পাঠ বন্ধ করুন"
-                  : "বাংলা অনুবাদ শুনুন"
-              }
-              className={`group/listen inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all duration-300 active:scale-95 ${
-                isPlaying
-                  ? "bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-lg shadow-red-500/20"
-                  : "bg-gradient-to-r from-[#102B60] to-blue-600 text-white shadow-md shadow-blue-900/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-900/20"
-              }`}
-            >
-              {isPlaying ? (
-                <>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
-                    <Square size={12} className="fill-current" />
-                  </span>
-                  <span>থামান</span>
-                </>
-              ) : (
-                <>
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 transition-transform group-hover/listen:scale-110">
-                    <Volume2 size={15} />
-                  </span>
-                  <span>শুনুন</span>
-                </>
-              )}
-            </button>
-          )}
+          {/* Listen Buttons: Real Arabic MP3 + Bengali Voice */}
+          <div className="flex flex-wrap items-center gap-2">
+            {audioSlug && hadith.arabic && (
+              <button
+                type="button"
+                onClick={() => onPlayAudio(audioSlug, hadith.number, arPlayId)}
+                aria-label={isPlayingAr ? "আরবি অডিও বন্ধ করুন" : "আরবি অডিও শুনুন"}
+                title={isPlayingAr ? "আরবি অডিও বন্ধ করুন" : "আরবি অডিও শুনুন"}
+                className={`group/listen inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold transition-all duration-300 active:scale-95 ${
+                  isPlayingAr
+                    ? "bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-lg shadow-red-500/20"
+                    : "bg-gradient-to-r from-amber-600 to-amber-500 text-white shadow-md shadow-amber-900/15 hover:-translate-y-0.5 hover:shadow-lg"
+                }`}
+              >
+                {isLoadingAr ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>লোড...</span>
+                  </>
+                ) : isPlayingAr ? (
+                  <>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/15">
+                      <Square size={11} className="fill-current" />
+                    </span>
+                    <span>আরবি থামান</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/15 transition-transform group-hover/listen:scale-110">
+                      <Volume2 size={14} />
+                    </span>
+                    <span>আরবি শুনুন</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {hadith.bengali && (
+              <button
+                type="button"
+                onClick={() => onPlayBangla(hadith.bengali, bnPlayId)}
+                aria-label={isPlayingBn ? "বাংলা অডিও বন্ধ করুন" : "বাংলা অনুবাদ শুনুন"}
+                title={isPlayingBn ? "বাংলা অডিও বন্ধ করুন" : "বাংলা অনুবাদ শুনুন"}
+                className={`group/listen inline-flex min-h-10 items-center justify-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-bold transition-all duration-300 active:scale-95 ${
+                  isPlayingBn
+                    ? "bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-lg shadow-red-500/20"
+                    : "bg-gradient-to-r from-[#102B60] to-blue-600 text-white shadow-md shadow-blue-900/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-900/20"
+                }`}
+              >
+                {isLoadingBn ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>লোড...</span>
+                  </>
+                ) : isPlayingBn ? (
+                  <>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/15">
+                      <Square size={11} className="fill-current" />
+                    </span>
+                    <span>বাংলা থামান</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/15 transition-transform group-hover/listen:scale-110">
+                      <Volume2 size={14} />
+                    </span>
+                    <span>বাংলা শুনুন</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
 
         </div>
 
